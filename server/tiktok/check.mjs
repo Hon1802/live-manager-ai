@@ -2,15 +2,15 @@
  * Real-data check: npm run check:tiktok [-- username ...]
  * Looks up every watchlist account, then listens to the live ones at the same time and counts events.
  */
-import { readFileSync } from "node:fs";
 import { createRoomHub } from "./hub.js";
 import { getRoom, normalizeUsername } from "./room.js";
+import { WATCHLIST } from "./watchlist.js";
 
 const LISTEN_MS = 30_000;
 const MAX_LISTEN = 4; // each connection uses the free Euler Stream signing quota
 
 const args = process.argv.slice(2).map(normalizeUsername).filter(Boolean);
-const usernames = args.length ? args : JSON.parse(readFileSync(new URL("./watchlist.json", import.meta.url), "utf8"));
+const usernames = args.length ? args : WATCHLIST;
 
 const checkVideo = async (stream) => {
   const url = stream?.flv || stream?.hls;

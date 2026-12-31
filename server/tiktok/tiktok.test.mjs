@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { toChat, toGift, toTotalLikes, toViewers } from "./events.js";
 import { createRoomHub } from "./hub.js";
 import { createRoomLookup, normalizeUsername, parseRoom } from "./room.js";
+import { createWatchlist } from "./watchlist.js";
 
 const chat = (msgId, content = "xin giá") => ({
   common: { msgId, createTime: "1798711486391" },
@@ -180,4 +181,43 @@ test("stops calling while TikTok refuses, and serves the last known room", async
   refuse = false;
   await sleep(40);
   assert.equal((await lookup("other")).state, "offline");
+});
+
+test("watchlist answers with what is known and waits only as long as asked", async () => {
+  let release;
+  let calls = 0;
+  const read = createWatchlist({
+    usernames: ["fast", "slow"],
+    lookup: (username) => {
+      calls += 1;
+      const room = { state: "live", nickname: username, viewerCount: 3 };
+      return username === "fast" ? Promise.resolve(room) : new Promise((resolve) => (release = () => resolve(room)));
+    },
+  });
+  const states = (items) => items.map((item) => item.state);
+  assert.deepEqual(states(await read()), ["unknown", "unknown"]);
+  assert.deepEqual(states(await read(10)), ["live", "unknown"]);
+  setTimeout(() => release(), 5);
+  assert.deepEqual(states(await read(1_000)), ["live", "live"]);
+  await read(10);
+  assert.equal(calls, 2);
+});
+
+test("watchlist keeps the last state when TikTok refuses, then asks again", async () => {
+  let refuse = false;
+  let calls = 0;
+  const read = createWatchlist({
+    usernames: ["shop"],
+    refreshMs: 0,
+    lookup: async () => {
+      calls += 1;
+      if (refuse) throw Object.assign(new Error("throttled"), { retryAfter: 10_000 });
+      return { state: "offline" };
+    },
+  });
+  assert.equal((await read(100))[0].state, "offline");
+  refuse = true;
+  assert.equal((await read(100))[0].state, "offline");
+  await read(100);
+  assert.equal(calls, 2);
 });

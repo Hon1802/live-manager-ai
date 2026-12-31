@@ -25,7 +25,9 @@ import { useObsLifecycleHook } from "./use-obs-lifecycle.hook";
 import { getTiktokSnapshot } from "../../../service/tiktok-live.service";
 
 const TIKTOK_POLL_INTERVAL_MS = Number(import.meta.env.VITE_TIKTOK_POLL_INTERVAL_MS || 7000);
-const TIKTOK_SOCKET_URL = import.meta.env.VITE_TIKTOK_SOCKET_URL || "http://localhost:3001";
+// `npm start` serves this page and Socket.IO from one origin. Vercel has no Socket.IO: set the URL of the realtime server there.
+const TIKTOK_SOCKET_URL =
+  import.meta.env.VITE_TIKTOK_SOCKET_URL || (import.meta.env.DEV ? "http://localhost:3001" : window.location.origin);
 
 type TiktokSocketStatusResponse = {
   status?: TiktokLiveConnectionStatus;
@@ -100,6 +102,7 @@ export const useSessionLifecycleHook = ({
   const [tiktokConnectionStatus, setTiktokConnectionStatus] = useState<TiktokLiveConnectionStatus>("disconnected");
   const [tiktokConnectionMessage, setTiktokConnectionMessage] = useState<string>("");
   const [isConnectingTiktokLive, setIsConnectingTiktokLive] = useState<boolean>(false);
+  const [isTiktokRealtimeDown, setIsTiktokRealtimeDown] = useState<boolean>(false);
   const [tiktokRealtimeComments, setTiktokRealtimeComments] = useState<CommentItem[]>([]);
   const [tiktokTotalLikes, setTiktokTotalLikes] = useState<number>(0);
   const [tiktokViewerCount, setTiktokViewerCount] = useState<number>(0);
@@ -243,6 +246,7 @@ export const useSessionLifecycleHook = ({
 
     const socket = io(TIKTOK_SOCKET_URL, {
       reconnection: true,
+      reconnectionDelayMax: 30_000,
     });
 
     tiktokSocketRef.current = socket;
@@ -250,6 +254,7 @@ export const useSessionLifecycleHook = ({
 
     socket.on("connect", () => {
       isTiktokSocketOnlineRef.current = true;
+      setIsTiktokRealtimeDown(false);
       socket.emit("setUsername", { username: tiktokUsername });
     });
 
@@ -314,17 +319,17 @@ export const useSessionLifecycleHook = ({
       });
     });
 
-    socket.on("connect_error", (error) => {
+    // Polling keeps status, viewers and video going, so only the realtime part is reported as down.
+    socket.on("connect_error", () => {
       isTiktokSocketOnlineRef.current = false;
-      setTiktokConnectionStatus("error");
-      setTiktokConnectionMessage(`Không kết nối được máy chủ realtime (${TIKTOK_SOCKET_URL}): ${error.message}`);
-      setIsConnectingTiktokLive(false);
+      setIsTiktokRealtimeDown(true);
     });
 
     return () => {
       socket.emit("clearUsername");
       socket.disconnect();
       isTiktokSocketOnlineRef.current = false;
+      setIsTiktokRealtimeDown(false);
       if (tiktokSocketRef.current === socket) {
         tiktokSocketRef.current = null;
       }
@@ -622,7 +627,9 @@ export const useSessionLifecycleHook = ({
     tiktokUsername,
     tiktokLiveEmbedUrl,
     tiktokConnectionStatus,
-    tiktokConnectionMessage,
+    tiktokConnectionMessage: isTiktokRealtimeDown
+      ? `${tiktokConnectionMessage} Chưa có bình luận, tim và quà vì chưa kết nối được máy chủ realtime.`.trim()
+      : tiktokConnectionMessage,
     isConnectingTiktokLive,
     tiktokRealtimeComments,
     tiktokTotalLikes,

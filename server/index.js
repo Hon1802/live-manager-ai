@@ -1,12 +1,12 @@
-import { readFileSync } from "node:fs";
 import http from "node:http";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import { Server } from "socket.io";
 import { createRoomHub } from "./tiktok/hub.js";
-import { getRoom, normalizeUsername } from "./tiktok/room.js";
+import { normalizeUsername } from "./tiktok/room.js";
 import { liveSnapshot } from "./tiktok/snapshot.js";
+import { readWatchlist } from "./tiktok/watchlist.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -16,8 +16,6 @@ const CLIENT_ORIGINS = CLIENT_ORIGIN.split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
 const PORT = Number(process.env.PORT || process.env.SERVER_PORT || 3001);
-const WATCHLIST = JSON.parse(readFileSync(new URL("./tiktok/watchlist.json", import.meta.url), "utf8"));
-const WATCHLIST_REFRESH_MS = 180_000;
 
 const corsOriginMatcher = (origin, callback) => {
   if (!origin || CLIENT_ORIGINS.includes("*") || CLIENT_ORIGINS.includes(origin)) {
@@ -37,30 +35,12 @@ app.get("/health", (_, res) => {
 
 app.get("/api/tiktok/live-snapshot", liveSnapshot);
 
-const watchlist = new Map(WATCHLIST.map((username) => [username, { username, state: "unknown" }]));
-let watchlistRefreshedAt = 0;
-
-const refreshWatchlist = () => {
-  if (Date.now() - watchlistRefreshedAt < WATCHLIST_REFRESH_MS) return;
-  watchlistRefreshedAt = Date.now();
-  for (const username of WATCHLIST) {
-    getRoom(username, { background: true }).then(
-      ({ state, nickname, viewerCount }) => watchlist.set(username, { username, state, nickname, viewerCount }),
-      (error) => {
-        // Keep the last known state and try again once TikTok accepts calls.
-        watchlistRefreshedAt = Date.now() - WATCHLIST_REFRESH_MS + (error.retryAfter || 30_000);
-      },
-    );
-  }
-};
-
 /**
  * Sample accounts with their live status, for checking the realtime flow at any time.
  * Answers at once with what is known; the refresh fills in behind it, one account at a time.
  */
-app.get("/api/tiktok/watchlist", (_, res) => {
-  refreshWatchlist();
-  res.json([...watchlist.values()]);
+app.get("/api/tiktok/watchlist", async (_, res) => {
+  res.json(await readWatchlist());
 });
 
 // The built UI. Without a build, say so instead of answering "Cannot GET /".

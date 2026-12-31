@@ -33,9 +33,9 @@ Full rulebook: **`docs/architecture-rules.md`**
 - `server/tiktok/hub.js`: one `tiktok-live-connector` connection per username, shared by all tabs, with automatic
   reconnect. Comments are de-duplicated by TikTok message id.
 - `server/tiktok/events.js`: maps connector events to browser payloads. Check this file first after upgrading the connector.
-- `server/tiktok/watchlist.json`: the 10 sample accounts shown in the TikTok panel and used by `npm run check:tiktok`.
+- `server/tiktok/watchlist.js`: the 10 sample accounts shown in the TikTok panel and used by `npm run check:tiktok`.
 - `src/components/overview/TiktokLivePlayer.tsx`: plays the FLV URL in the page with `mpegts.js` (native HLS on iPhone).
-- `api/tiktok/live-snapshot.js`: the same snapshot as a Vercel function. Comments need the Socket.IO server.
+- `api/tiktok/*.js`: the same snapshot and watchlist as Vercel functions. Comments, likes and gifts need the Socket.IO server.
 
 The connector signs connections through Euler Stream's free quota, which is limited per minute. For many rooms, set `SIGN_API_KEY`.
 
@@ -71,7 +71,7 @@ npm run dev:tiktok
 
 - `VITE_TIKTOK_POLL_ENDPOINT` default: `/api/tiktok/live-snapshot`
 - `VITE_TIKTOK_POLL_INTERVAL_MS` default: `7000`
-- `VITE_TIKTOK_SOCKET_URL` default: `http://localhost:3001`
+- `VITE_TIKTOK_SOCKET_URL` default: `http://localhost:3001` in dev, the page's own origin in a build
 
 ### Deploy notes (Render + Vercel)
 

@@ -22,7 +22,10 @@ export type TiktokWatchItem = {
 
 const getJson = async <T>(url: string, signal?: AbortSignal): Promise<T> => {
   const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error(`Máy chủ TikTok trả lỗi ${response.status}. Kiểm tra npm run dev:server.`);
+  if (!response.ok) {
+    const hint = import.meta.env.DEV ? " Kiểm tra npm run dev:server." : "";
+    throw new Error(`Máy chủ TikTok trả lỗi ${response.status}.${hint}`);
+  }
   return (await response.json()) as T;
 };
 
